@@ -81,6 +81,54 @@ async function showCatalog() {
   }
 }
 
+async function showLibrary() {
+  document.title = 'Моя библиотека | AniSum';
+  showMessage('Загрузка библиотеки…');
+  try {
+    const animeList = await getJson('/api/library');
+    if (!Array.isArray(animeList)) throw new Error('Expected an array for anime library');
+    if (animeList.length === 0) {
+      showMessage('Библиотека пока пуста.');
+      return;
+    }
+
+    const categories = new Map([
+      ['WATCHING', 'Смотрю'],
+      ['PLANNED', 'Запланировано'],
+      ['COMPLETED', 'Просмотрено'],
+      ['ON_HOLD', 'Отложено'],
+    ]);
+    if (animeList.some((anime) => !categories.has(anime.status))) {
+      throw new Error('Unknown anime library status');
+    }
+
+    const content = document.createDocumentFragment();
+    content.append(textElement('h1', 'Моя библиотека'));
+    for (const [status, label] of categories) {
+      const section = document.createElement('section');
+      section.className = 'library-category';
+      const heading = textElement('h2', label);
+      heading.id = `library-${status.toLowerCase()}`;
+      section.setAttribute('aria-labelledby', heading.id);
+      section.append(heading);
+
+      const titles = animeList.filter((anime) => anime.status === status);
+      if (titles.length === 0) {
+        section.append(textElement('p', 'В этой категории пока нет аниме.', 'status-message'));
+      } else {
+        const cards = document.createElement('div');
+        cards.className = 'catalog';
+        for (const anime of titles) cards.append(createAnimeCard(anime));
+        section.append(cards);
+      }
+      content.append(section);
+    }
+    app.replaceChildren(content);
+  } catch (error) {
+    showError(error);
+  }
+}
+
 function renderAnimeDetail(anime, episodes, relatedParts) {
   const fragment = detailTemplate.content.cloneNode(true);
   fragment.querySelector('.anime-title').textContent = anime.title ?? 'Без названия';
@@ -169,11 +217,19 @@ async function showAnimeDetail(animeId) {
   }
 }
 
-// Navigation uses normal links. Vite serves index.html for /anime/:id in dev mode.
+// Navigation uses normal links. Vite serves index.html for /library and /anime/:id in dev mode.
 // A production web server will need an equivalent SPA fallback.
+for (const link of document.querySelectorAll('.site-nav a')) {
+  if (link.pathname === window.location.pathname.replace(/\/$/, '') ||
+      (link.pathname === '/' && window.location.pathname === '/')) {
+    link.setAttribute('aria-current', 'page');
+  }
+}
 const match = window.location.pathname.match(/^\/anime\/([1-9]\d*)\/?$/);
 if (window.location.pathname === '/') {
   showCatalog();
+} else if (/^\/library\/?$/.test(window.location.pathname)) {
+  showLibrary();
 } else if (match) {
   showAnimeDetail(match[1]);
 } else {
